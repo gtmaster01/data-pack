@@ -1,26 +1,121 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
 @import "tailwindcss";
+@import '@mantine/core/styles.css';
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --mantine-primary-color-0: #e0fbfc;
+  --mantine-primary-color-1: #c2f5f9;
+  --mantine-primary-color-2: #84eaeb;
+  --mantine-primary-color-3: #43deec;
+  --mantine-primary-color-4: #13c9dc;
+  --mantine-primary-color-5: #00add0;
+  --mantine-primary-color-6: #008caf;
+  --mantine-primary-color-7: #00708f;
+  --mantine-primary-color-8: #035b75;
+  --mantine-primary-color-9: #074b62;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #050505;
+  color: #e0e0e0;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow-x: hidden;
+}
+
+/* ─── Industrial Panels ─── */
+.industrial-panel {
+  background: #0a0a0a;
+  border: 1px solid #1c1c1c;
+  border-radius: 4px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.industrial-panel-active {
+  background: #0a0a0a;
+  border: 1px solid var(--mantine-primary-color-5);
+  box-shadow: 0 0 15px rgba(0, 173, 208, 0.1);
+  border-radius: 4px;
+}
+
+.mono-text {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Global hover on interactive industrial panels / cards ─── */
+.industrial-panel-hover {
+  background: #0a0a0a;
+  border: 1px solid #1c1c1c;
+  border-radius: 4px;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.industrial-panel-hover:hover {
+  border-color: #333;
+  background-color: #0f0f0f;
+  box-shadow: 0 0 20px rgba(0, 173, 208, 0.05);
+}
+
+/* ─── Mantine Button hover overrides ─── */
+.mantine-Button-root {
+  transition: all 0.15s ease !important;
+}
+
+.mantine-Button-root:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 12px rgba(0, 173, 208, 0.15);
+}
+
+.mantine-Button-root:active:not(:disabled) {
+  transform: translateY(0px);
+}
+
+/* Outline variant hover glow */
+.mantine-Button-root[data-variant="outline"]:hover:not(:disabled) {
+  background-color: rgba(0, 173, 208, 0.06) !important;
+}
+
+/* Filled variant subtle shift */
+.mantine-Button-root[data-variant="filled"]:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+/* ─── Mantine ActionIcon hover ─── */
+.mantine-ActionIcon-root {
+  transition: all 0.15s ease !important;
+}
+
+.mantine-ActionIcon-root:hover:not(:disabled) {
+  transform: scale(1.1);
+  box-shadow: 0 0 8px rgba(0, 173, 208, 0.2);
+}
+
+/* ─── NavLink: subtle active state instead of filled blue ─── */
+.nav-item {
+  transition: all 0.15s ease;
+  border-left: 2px solid transparent;
+  border-radius: 0 !important;
+  padding-left: 14px !important;
+}
+
+.nav-item:hover {
+  background-color: #111 !important;
+  border-left-color: #333;
+}
+
+.nav-item[data-active="true"] {
+  background-color: rgba(0, 173, 208, 0.06) !important;
+  border-left-color: var(--mantine-primary-color-5) !important;
+  color: white !important;
+}
+
+/* ─── Table row hover ─── */
+.mantine-Table-tr {
+  transition: background-color 0.15s ease;
 }
