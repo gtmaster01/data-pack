@@ -1,21 +1,32 @@
 'use client';
 
-import { useMockStore } from '@/store/mockStore';
+import { useStore } from '@/store/store';
 import { Title, SimpleGrid, Card, Text, Group, Badge, Tooltip, Stack, Button, Divider, TextInput, ActionIcon, Kbd, Select, MultiSelect } from '@mantine/core';
-import { IconSettingsAutomation, IconDatabase, IconClock, IconActivity, IconCircleFilled, IconSearch, IconX, IconRefresh } from '@tabler/icons-react';
+import { IconDatabase, IconCircleFilled, IconSearch, IconX, IconRefresh } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useHotkeys } from '@mantine/hooks';
 
 export function DashboardTiles() {
-    const workflows = useMockStore(s => s.workflows);
-    const dataItems = useMockStore(s => s.dataItems);
+    const workflows = useStore(s => s.workflows);
+    const dataItems = useStore(s => s.dataItems);
+    const fetchWorkflows = useStore(s => s.fetchWorkflows);
     const router = useRouter();
 
     const [search, setSearch] = useState('');
     const [tagFilter, setTagFilter] = useState<string[]>([]);
     const [ownerFilter, setOwnerFilter] = useState<string | null>('ALL');
     const searchInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        fetchWorkflows();
+    }, [fetchWorkflows]);
+
+    // Fetch data items for all workflows to show counts
+    const fetchDataItems = useStore(s => s.fetchDataItems);
+    useEffect(() => {
+        workflows.forEach((wf) => fetchDataItems(wf.id));
+    }, [workflows, fetchDataItems]);
 
     useHotkeys([
         ['mod+K', () => searchInputRef.current?.focus()],
@@ -30,9 +41,8 @@ export function DashboardTiles() {
 
     const getReadyCount = (wId: string) => dataItems.filter(d => d.workflowId === wId && !d.lockedUntil).length;
 
-    const getOwnerName = (id?: number) => id === 1 ? 'ALICE ADMIN' : id === 2 ? 'BOB DATA' : id === 3 ? 'CHARLIE OPS' : 'UNASSIGNED';
+    const getOwnerName = (id?: number) => id === 1 ? 'ADMIN' : 'UNASSIGNED';
 
-    // Get unique tags for the filter
     const uniqueTags = Array.from(new Set(workflows.flatMap(wf => wf.tags?.map(t => t.label) || [])));
     const tagOptions = uniqueTags.map(tag => ({ value: tag, label: tag }));
 
@@ -111,9 +121,7 @@ export function DashboardTiles() {
                         placeholder="Owner"
                         data={[
                             { value: 'ALL', label: 'All Owners' },
-                            { value: '1', label: 'Alice Admin' },
-                            { value: '2', label: 'Bob Data' },
-                            { value: '3', label: 'Charlie Ops' },
+                            { value: '1', label: 'admin' },
                         ]}
                         value={ownerFilter}
                         onChange={setOwnerFilter}
@@ -144,7 +152,6 @@ export function DashboardTiles() {
                         className={wf.active ? 'industrial-panel-active industrial-panel-hover' : 'industrial-panel industrial-panel-hover'}
                         withBorder={false}
                     >
-                        {/* Header */}
                         <Group justify="space-between" mb="sm">
                             <Group gap="xs">
                                 <IconCircleFilled size={8} color={wf.active ? '#00add0' : '#525252'} />
@@ -157,10 +164,9 @@ export function DashboardTiles() {
 
                         <Text fw={700} size="lg" c="white" mb={0}>{wf.name}</Text>
                         <Text size="xs" c="blue.4" className="mono-text mb-2" style={{ opacity: 0.8 }}>
-                            OWNER: {wf.ownerId === 1 ? 'ALICE ADMIN' : wf.ownerId === 2 ? 'BOB DATA' : wf.ownerId === 3 ? 'CHARLIE OPS' : 'UNASSIGNED'}
+                            OWNER: {getOwnerName(wf.ownerId)}
                         </Text>
 
-                        {/* Workflow Tags */}
                         <Group gap={5} mb="sm">
                             {wf.tags?.map((tag: any) => (
                                 <Badge
@@ -184,7 +190,6 @@ export function DashboardTiles() {
 
                         <Divider color="dark.4" mb="md" />
 
-                        {/* Last Run or extra info could go here if needed, but keeping it clean */}
                         <Button
                             fullWidth
                             variant="outline"

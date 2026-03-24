@@ -1,14 +1,17 @@
 'use client';
 
-import { Title, Card, Text, Group, Badge, Button, Table, ActionIcon, Avatar } from '@mantine/core';
+import { Title, Card, Text, Group, Button, Table, ActionIcon, Avatar } from '@mantine/core';
 import { IconShieldLock, IconUserMinus, IconUserPlus, IconCircleFilled } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
 
 export default function AccessManagement() {
-    const users = [
-        { id: 1, name: 'Alice Admin', email: 'alice@datapack.internal', role: 'Super Admin', status: 'Active' },
-        { id: 2, name: 'Bob Data', email: 'bob@datapack.internal', role: 'Workflow Admin', status: 'Active' },
-        { id: 3, name: 'Charlie Ops', email: 'charlie@datapack.internal', role: 'Viewer', status: 'Suspended' },
-    ];
+    const [users, setUsers] = useState<any[]>([]);
+
+    useEffect(() => {
+        fetch('/api/users')
+            .then(res => res.json())
+            .then(setUsers);
+    }, []);
 
     const rows = users.map((u) => (
         <Table.Tr key={u.id} className="hover:bg-[#111]">

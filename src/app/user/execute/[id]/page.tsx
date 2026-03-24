@@ -1,13 +1,12 @@
 'use client';
 
 import { use, useState, useEffect } from 'react';
-import { useMockStore, DataItem } from '@/store/mockStore';
+import { useStore, DataItem } from '@/store/store';
 import { useForm } from '@mantine/form';
-import { Title, Text, Group, Button, ActionIcon, Progress, TextInput, Switch, Divider, Tooltip, CopyButton, SegmentedControl, Table, Box, Badge } from '@mantine/core';
-import { IconArrowLeft, IconDatabaseSearch, IconDatabaseMinus, IconLock, IconCheck, IconAlertTriangle, IconCopy, IconApi, IconEye, IconCode } from '@tabler/icons-react';
+import { Title, Text, Group, Button, ActionIcon, Progress, TextInput, Switch, Divider, Tooltip, CopyButton, SegmentedControl, Table, Box, Badge, Select } from '@mantine/core';
+import { IconArrowLeft, IconDatabaseSearch, IconLock, IconCheck, IconAlertTriangle, IconCopy, IconApi, IconEye, IconCode } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 
-// Recursive component to render arbitrary JSON data structures
 const DataNode = ({ data, label, depth = 0 }: { data: any, label?: string, depth?: number }) => {
     if (data === null) return null;
 
@@ -31,7 +30,6 @@ const DataNode = ({ data, label, depth = 0 }: { data: any, label?: string, depth
         );
     }
 
-    // Primitive values
     return (
         <Group justify="space-between" className="border-b border-[#222]/50 pb-2">
             <Text size="xs" fw={700} c="dimmed" className="mono-text uppercase break-all max-w-[40%]">
@@ -56,13 +54,15 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
     const resolvedParams = use(params);
     const router = useRouter();
 
-    const workflows = useMockStore((s: any) => s.workflows);
-    const dataItems = useMockStore((s: any) => s.dataItems);
-    const consumeData = useMockStore((s: any) => s.consumeData);
-    const generateData = useMockStore((s: any) => s.generateData);
-    const getFullWorkflowConfig = useMockStore((s: any) => s.getFullWorkflowConfig);
+    const workflows = useStore((s) => s.workflows);
+    const dataItems = useStore((s) => s.dataItems);
+    const consumeData = useStore((s) => s.consumeData);
+    const generateData = useStore((s) => s.generateData);
+    const getFullWorkflowConfig = useStore((s) => s.getFullWorkflowConfig);
+    const fetchWorkflows = useStore((s) => s.fetchWorkflows);
+    const fetchDataItems = useStore((s) => s.fetchDataItems);
 
-    const wf = workflows.find((w: any) => w.id === resolvedParams.id);
+    const wf = workflows.find((w) => w.id === resolvedParams.id);
 
     const [searchResult, setSearchResult] = useState<DataItem | null>(null);
     const [hasSearched, setHasSearched] = useState(false);
@@ -73,7 +73,20 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
     const [retrievalMethod, setRetrievalMethod] = useState<'lock' | 'destroy' | null>(null);
     const [viewMode, setViewMode] = useState<string>('visual');
 
-    const initialValues = wf?.inputs.reduce((acc: Record<string, any>, input: any) => {
+    useEffect(() => {
+        fetchWorkflows();
+    }, [fetchWorkflows]);
+
+    useEffect(() => {
+        if (resolvedParams.id) {
+            fetchDataItems(resolvedParams.id);
+        }
+    }, [resolvedParams.id, fetchDataItems]);
+
+    // Only show inputs that admin hasn't hidden (editable + fixed)
+    const visibleInputs = wf?.inputs.filter((i: any) => (i.mode || 'editable') !== 'hidden') ?? [];
+
+    const initialValues = visibleInputs.reduce((acc: Record<string, any>, input: any) => {
         acc[input.name] = input.type === 'boolean' ? input.defaultValue === 'true' : input.defaultValue || '';
         return acc;
     }, {} as Record<string, any>) || {};
@@ -85,19 +98,21 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
         setSearchResult(null);
         setConfirmDestroy(false);
 
-        const match = dataItems.find((d: any) => {
+        // Match only on visible (non-hidden) fields that user filled in
+        const match = dataItems.find((d) => {
             if (d.workflowId !== wf?.id) return false;
             if (d.lockedUntil && new Date(d.lockedUntil) > new Date()) return false;
-            const valKeys = Object.keys(values);
-            for (const k of valKeys) {
-                if (d.variant[k] !== String((values as any)[k])) return false;
+            for (const k of Object.keys(values)) {
+                const val = (values as any)[k];
+                if (val === '' || val === undefined || val === null) continue; // skip empty filters
+                if (String(d.data[k]) !== String(val)) return false;
             }
             return true;
         });
 
         if (match) {
             setSearchResult(match);
-        } else {
+        } else if ((wf as any)?.triggerEnabled !== false) {
             setGenerating(true);
             setProgress(0);
         }
@@ -105,44 +120,46 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
 
     useEffect(() => {
         if (generating) {
+            const timeoutSec = (wf as any)?.triggerTimeout || 60;
+            // Tick every 1s, increment proportionally to timeout
+            const tickMs = 1000;
+            const increment = 100 / timeoutSec;
             const interval = setInterval(() => {
                 setProgress(p => {
                     if (p >= 100) {
                         clearInterval(interval);
-                        setTimeout(() => {
-                            if (wf) generateData(wf.id, form.values as Record<string, string>);
+                        setTimeout(async () => {
+                            if (wf) await generateData(wf.id, form.values as Record<string, string>);
                             setGenerating(false);
-                            const newMatches = useMockStore.getState().dataItems.filter(d => d.workflowId === wf?.id && !d.lockedUntil);
+                            await fetchDataItems(wf!.id);
+                            const state = useStore.getState();
+                            const newMatches = state.dataItems.filter(d => d.workflowId === wf?.id && !d.lockedUntil);
                             setSearchResult(newMatches[newMatches.length - 1] || null);
                         }, 500);
                         return 100;
                     }
-                    return p + Math.random() * 18;
+                    return Math.min(p + increment + Math.random() * increment * 0.3, 100);
                 });
-            }, 400);
+            }, tickMs);
             return () => clearInterval(interval);
         }
-    }, [generating, wf, form.values, generateData]);
+    }, [generating, wf, form.values, generateData, fetchDataItems]);
 
-    const handleRetrieve = (destroy: boolean) => {
-        if (!searchResult) return;
+    const handleRetrieve = async (destroy: boolean) => {
+        if (!searchResult || !wf) return;
 
-        // Get the full config from store (honors custom JSON settings)
         const fullConfig = getFullWorkflowConfig(wf.id);
         let finalPayload = JSON.parse(JSON.stringify(fullConfig.parsedApiPayload));
 
-        // Recursive function to inject form values into the JSON template
         const injectValues = (obj: any) => {
             if (!obj || typeof obj !== 'object') return;
 
-            // Check if this object has keys that match any of our workflow inputs
             wf.inputs.forEach((input: any) => {
                 if (Object.prototype.hasOwnProperty.call(obj, input.name)) {
                     obj[input.name] = (form.values as any)[input.name];
                 }
             });
 
-            // Special handling for nested parameters object if it exists but hasn't been filled
             if (obj.parameters && typeof obj.parameters === 'object') {
                 wf.inputs.forEach((input: any) => {
                     if (Object.prototype.hasOwnProperty.call(obj.parameters, input.name)) {
@@ -151,13 +168,11 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
                 });
             }
 
-            // Recurse into all properties
             Object.keys(obj).forEach(key => {
                 if (typeof obj[key] === 'object') injectValues(obj[key]);
             });
         };
 
-        // Fallback for default structure if somehow fullConfig is empty
         if (!finalPayload || Object.keys(finalPayload).length === 0) {
             const parameters: Record<string, any> = {};
             wf.inputs.forEach((input: any) => {
@@ -173,7 +188,6 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
             injectValues(finalPayload);
         }
 
-        // Final polish for meta fields if they exist in the template
         if (finalPayload.meta && typeof finalPayload.meta === 'object') {
             finalPayload.meta.timestamp = new Date().toISOString();
             if (!finalPayload.meta.requestId || finalPayload.meta.requestId === 'auto') {
@@ -181,7 +195,7 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
             }
         }
 
-        consumeData(searchResult.id, destroy);
+        await consumeData(searchResult.id, destroy);
         setRetrievedData(finalPayload);
         setRetrievalMethod(destroy ? 'destroy' : 'lock');
         setConfirmDestroy(false);
@@ -189,7 +203,7 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
 
     if (!wf) return <Text c="red" className="mono-text">ERR: WORKFLOW NOT FOUND</Text>;
 
-    const availableCount = dataItems.filter((d: any) => d.workflowId === wf.id && (!d.lockedUntil || new Date(d.lockedUntil) < new Date())).length;
+    const availableCount = dataItems.filter((d) => d.workflowId === wf.id && (!d.lockedUntil || new Date(d.lockedUntil) < new Date())).length;
 
     return (
         <div className="max-w-3xl mx-auto pb-10">
@@ -205,27 +219,30 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
 
             {!retrievedData && (
                 <>
-                    {/* Available Data Indicator */}
                     <div className="industrial-panel p-4 mb-6 flex items-center justify-between">
                         <Text size="sm" c="dimmed" className="mono-text uppercase tracking-widest">Available Units</Text>
                         <Text size="xl" fw={700} c="blue.5" className="mono-text">{availableCount}</Text>
                     </div>
 
-                    {/* Configuration Form */}
                     <div className="industrial-panel p-6 mb-6">
-                        <Text size="xs" className="mono-text uppercase tracking-widest mb-4" c="blue.5">Configuration Variables</Text>
+                        <Text size="xs" className="mono-text uppercase tracking-widest mb-4" c="blue.5">Filter Variables</Text>
                         <form onSubmit={form.onSubmit(handleSearch)} className="flex flex-col gap-4">
-                            {wf.inputs.length === 0 ? (
-                                <Text c="dimmed" size="sm" className="mono-text">NO CONFIGURATION REQUIRED — DEFAULT DATASET</Text>
+                            {visibleInputs.length === 0 ? (
+                                <Text c="dimmed" size="sm" className="mono-text">NO FILTERS AVAILABLE — DEFAULT DATASET</Text>
                             ) : (
-                                wf.inputs.map((input: any) => {
+                                visibleInputs.map((input: any) => {
+                                    const isFixed = (input.mode || 'editable') === 'fixed';
+                                    const label = <Text size="xs" className="mono-text uppercase tracking-widest" c={isFixed ? "yellow.6" : "dimmed"}>{input.name} {isFixed && '🔒'}</Text>;
                                     if (input.type === 'boolean') {
-                                        return <Switch key={input.id} label={input.name} description={input.mandatory ? "Required" : "Optional"} {...form.getInputProps(input.name, { type: 'checkbox' })} />;
+                                        return <Switch key={input.id} label={input.name} description={isFixed ? "Fixed" : input.mandatory ? "Required" : "Optional"} disabled={isFixed} {...form.getInputProps(input.name, { type: 'checkbox' })} />;
+                                    }
+                                    if (input.type === 'select') {
+                                        return <Select key={input.id} label={label} data={input.options || []} required={input.mandatory} disabled={isFixed} placeholder="Select..." {...form.getInputProps(input.name)} styles={isFixed ? { input: { opacity: 0.6, cursor: 'default' } } : undefined} />;
                                     }
                                     if (input.type === 'int') {
-                                        return <TextInput key={input.id} type="number" label={<Text size="xs" className="mono-text uppercase tracking-widest" c="dimmed">{input.name}</Text>} required={input.mandatory} {...form.getInputProps(input.name)} />;
+                                        return <TextInput key={input.id} type="number" label={label} required={input.mandatory} readOnly={isFixed} placeholder={isFixed ? undefined : "any"} {...form.getInputProps(input.name)} styles={isFixed ? { input: { opacity: 0.6, cursor: 'default' } } : undefined} />;
                                     }
-                                    return <TextInput key={input.id} label={<Text size="xs" className="mono-text uppercase tracking-widest" c="dimmed">{input.name}</Text>} required={input.mandatory} {...form.getInputProps(input.name)} />;
+                                    return <TextInput key={input.id} label={label} required={input.mandatory} readOnly={isFixed} placeholder={isFixed ? undefined : "any"} {...form.getInputProps(input.name)} styles={isFixed ? { input: { opacity: 0.6, cursor: 'default' } } : undefined} />;
                                 })
                             )}
 
@@ -243,21 +260,28 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
                         </form>
                     </div>
 
-                    {/* Generating Indicator */}
                     {generating && (
                         <div className="industrial-panel-active p-6 mb-6">
                             <Text size="xs" className="mono-text uppercase tracking-widest mb-2" c="blue.5">Generating Data</Text>
                             <Text size="sm" c="dimmed" mb="md">
-                                No pre-computed data matching this configuration. Scheduler is generating now...
+                                No pre-computed data matching this configuration. Scheduler is generating now... (timeout: {(wf as any)?.triggerTimeout || 60}s)
                             </Text>
                             <Progress value={progress} color="blue" size="lg" radius={0} animated />
                             <Text size="xs" c="dimmed" className="mono-text mt-2 text-right">{Math.min(Math.round(progress), 100)}%</Text>
                         </div>
                     )}
+
+                    {hasSearched && !generating && !searchResult && (wf as any)?.triggerEnabled === false && (
+                        <div className="industrial-panel p-6 mb-6 border-l-4 border-l-red-500/50">
+                            <Text size="xs" className="mono-text uppercase tracking-widest mb-2" c="red.5">No Data Available</Text>
+                            <Text size="sm" c="dimmed">
+                                Žádná data neodpovídají vašemu filtru. Ad-hoc generování je pro tento workflow vypnuté — data jsou dostupná pouze přes inbound endpoint.
+                            </Text>
+                        </div>
+                    )}
                 </>
             )}
 
-            {/* Result */}
             {hasSearched && !generating && searchResult && !retrievedData && (
                 <div className="industrial-panel p-6 border-l-4 border-l-[#00add0]">
                     <Group mb="md" gap="sm">
@@ -268,7 +292,6 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
                         Dataset matching your criteria found. Choose retrieval method carefully.
                     </Text>
 
-                    {/* API Signature Section - Hiddne as per request */}
                     <div className="bg-[#0a0a0a] border border-[#222] p-4 mb-6 relative group border-dashed opacity-50">
                         <Group gap="xs">
                             <IconLock size="0.9rem" color="#00add0" />
@@ -278,7 +301,6 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
 
                     <Divider color="dark.4" mb="lg" />
 
-                    {/* Non-destructive */}
                     <Button
                         fullWidth
                         variant="outline"
@@ -290,7 +312,6 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
                         Non-Destructive — Lock 60min
                     </Button>
 
-                    {/* Destructive with confirmation */}
                     {!confirmDestroy ? (
                         <Button
                             fullWidth
@@ -324,7 +345,6 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
                 </div>
             )}
 
-            {/* Final Retrieval Results */}
             {retrievedData && (
                 <div className="industrial-panel-active p-8 border-t-2 border-t-blue-500">
                     <Group mb="xl" justify="space-between" align="flex-start">
@@ -416,4 +436,3 @@ export default function ExecuteDataflow({ params }: { params: Promise<{ id: stri
         </div>
     );
 }
-

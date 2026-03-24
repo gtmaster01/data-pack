@@ -2,14 +2,14 @@
 
 import { AppShell, Burger, Group, NavLink, Text, Button } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { useMockStore } from '@/store/mockStore';
+import { useStore } from '@/store/store';
 import { IconSettingsAutomation, IconClock, IconUsers, IconDatabase } from '@tabler/icons-react';
 import { usePathname, useRouter } from 'next/navigation';
 
 export function MainLayout({ children }: { children: React.ReactNode }) {
     const [opened, { toggle }] = useDisclosure();
-    const role = useMockStore((s: any) => s.currentUserRole);
-    const setRole = useMockStore((s: any) => s.setCurrentUserRole);
+    const role = useStore((s) => s.currentUserRole);
+    const setRole = useStore((s) => s.setCurrentUserRole);
     const pathname = usePathname();
     const router = useRouter();
 

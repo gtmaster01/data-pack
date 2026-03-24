@@ -1,15 +1,16 @@
 'use client';
 
-import { useMockStore } from '@/store/mockStore';
-import { Title, Card, Text, Group, Badge, Button, Table, ActionIcon, Divider, TextInput, Select, Grid, Tooltip, Kbd } from '@mantine/core';
-import { IconEdit, IconTrash, IconPlus, IconCircleFilled, IconSearch, IconFilter, IconRefresh, IconX } from '@tabler/icons-react';
+import { useStore } from '@/store/store';
+import { Title, Card, Text, Group, Button, Table, ActionIcon, Divider, TextInput, Select, Tooltip, Kbd } from '@mantine/core';
+import { IconEdit, IconTrash, IconPlus, IconCircleFilled, IconSearch, IconRefresh, IconX } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useHotkeys } from '@mantine/hooks';
 
 export default function DataflowList() {
-    const workflows = useMockStore((s: any) => s.workflows);
-    const deleteWorkflow = useMockStore((s: any) => s.deleteWorkflow);
+    const workflows = useStore((s) => s.workflows);
+    const deleteWorkflow = useStore((s) => s.deleteWorkflow);
+    const fetchWorkflows = useStore((s) => s.fetchWorkflows);
     const router = useRouter();
 
     const [search, setSearch] = useState('');
@@ -17,12 +18,16 @@ export default function DataflowList() {
     const [ownerFilter, setOwnerFilter] = useState<string | null>('ALL');
     const searchInputRef = useRef<HTMLInputElement>(null);
 
+    useEffect(() => {
+        fetchWorkflows();
+    }, [fetchWorkflows]);
+
     useHotkeys([
         ['mod+K', () => searchInputRef.current?.focus()],
         ['slash', () => searchInputRef.current?.focus()],
     ]);
 
-    const getOwnerName = (id?: number) => id === 1 ? 'Alice Admin' : id === 2 ? 'Bob Data' : id === 3 ? 'Charlie Ops' : 'No Owner';
+    const getOwnerName = (id?: number) => id === 1 ? 'admin' : 'No Owner';
 
     const handleReset = () => {
         setSearch('');
@@ -148,8 +153,7 @@ export default function DataflowList() {
                         placeholder="Owner"
                         data={[
                             { value: 'ALL', label: 'All Owners' },
-                            { value: '1', label: 'Alice Admin' },
-                            { value: '2', label: 'Bob Data' },
+                            { value: '1', label: 'admin' },
                             { value: '3', label: 'Charlie Ops' },
                         ]}
                         value={ownerFilter}
